@@ -1,5 +1,3 @@
-import { readCatalogKv } from './catalog-kv'
-
 export const CATALOG_CACHE_REVALIDATE_SECONDS = 3600
 
 const TTL_MS = CATALOG_CACHE_REVALIDATE_SECONDS * 1000
@@ -36,14 +34,6 @@ function memorySet<T>(key: string, value: T) {
   memory.set(key, { expiresAt: Date.now() + TTL_MS, value })
 }
 
-function kv() {
-  try {
-    return readCatalogKv()
-  } catch {
-    return undefined
-  }
-}
-
 function edgeRequest(key: string) {
   return new Request(`https://example.com/books-catalog-cache/v1/${encodeURIComponent(key)}`)
 }
@@ -53,17 +43,6 @@ function edgeCache(): Cache | undefined {
 }
 
 async function platformGet<T>(key: string): Promise<T | undefined> {
-  try {
-    const store = kv()
-    if (store) {
-      const value = await store.get(key, 'json')
-      if (value != null) return value as T
-      return
-    }
-  } catch {
-    // KV optional / not bound.
-  }
-
   try {
     if (isVercel()) {
       const { getCache } = await import('@vercel/functions')
@@ -98,16 +77,6 @@ async function platformGet<T>(key: string): Promise<T | undefined> {
 }
 
 async function platformSet<T>(key: string, value: T): Promise<void> {
-  try {
-    const store = kv()
-    if (store) {
-      await store.put(key, JSON.stringify(value), { expirationTtl: CATALOG_CACHE_REVALIDATE_SECONDS })
-      return
-    }
-  } catch {
-    // KV optional / not bound.
-  }
-
   try {
     if (isVercel()) {
       const { getCache } = await import('@vercel/functions')

@@ -114,11 +114,6 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss(), ...(await analyzePlugins())],
-    resolve: {
-      alias: isCloudflare
-        ? [{ find: /^(.*)\/catalog-kv$/, replacement: '$1/catalog-kv.cloudflare' }]
-        : [],
-    },
   },
   env: {
     schema: {
