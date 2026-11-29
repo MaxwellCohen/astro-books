@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Decides whether one host (vercel, netlify or cloudflare) should deploy.
 //
-// Commit-message markers, case-insensitive, anywhere in the message:
+// Commit-message markers, case-insensitive, in the subject line or on a line
+// of their own in the body (a marker mentioned inside a sentence is ignored):
 //   [skip deploy]            no host deploys this commit
 //   [skip vercel]            every host but Vercel deploys (lists work: [skip vercel, netlify])
 //   [only cf]                only Cloudflare deploys (lists work: [only cf, netlify])
@@ -36,8 +37,16 @@ if (!host) {
 }
 
 /** Returns why `message` skips `host`, or null when it does not. */
+const MARKER = /\[\s*(skip|only)\s+([a-z0-9 ,/+&-]+?)\s*\]/gi;
+
+/** The parts of a message that may carry markers: the subject, and body lines that hold only markers. */
+function markerText(message) {
+  const [subject = '', ...body] = String(message).split('\n');
+  return [subject, ...body.filter((l) => l.trim() && !l.replace(MARKER, '').trim())].join('\n');
+}
+
 export function skipReason(message, h = host) {
-  for (const [, verb, list] of String(message).matchAll(/\[\s*(skip|only)\s+([a-z0-9 ,/+&-]+?)\s*\]/gi)) {
+  for (const [, verb, list] of markerText(message).matchAll(MARKER)) {
     const words = list.toLowerCase().split(/[\s,/+&]+|\band\b/).filter(Boolean);
     if (verb.toLowerCase() === 'skip') {
       if (words.some((w) => ALL.has(w))) return `[skip ${list}]`;
