@@ -1,0 +1,3 @@
+# Benchmark deployments of the Books demo, not meant for search engines.
+User-agent: *
+Disallow: /

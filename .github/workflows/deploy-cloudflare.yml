@@ -5,13 +5,36 @@ name: Deploy to Cloudflare
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-cloudflare
   cancel-in-progress: false
 
 jobs:
+  # Skips the deploy when every new commit opts out: [skip deploy], [skip cf],
+  # [only vercel] and so on. .github/scripts/deploy-gate.mjs explains the markers.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: node .github/scripts/deploy-gate.mjs cloudflare
+
   deploy:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

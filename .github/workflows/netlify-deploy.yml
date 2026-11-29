@@ -1,0 +1,60 @@
+# Deploys to Netlify through build hooks instead of on every push, so a burst of
+# pushes becomes one build. Netlify's own git builds are turned off (see the ignore command in netlify.toml).
+# Secret NETLIFY_BUILD_HOOKS holds one "<branch> <hook-url>" per line.
+#
+# Commit markers skip hosts: [skip deploy], [skip netlify], [only cf] and so on.
+# .github/scripts/deploy-gate.mjs explains them.
+name: Netlify deploy
+
+on:
+  push:
+    branches: [main, optimized]
+  workflow_dispatch:
+
+# A newer push to the same branch cancels a run that is still waiting.
+concurrency:
+  group: netlify-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - name: Wait for further pushes
+        if: github.event_name == 'push'
+        run: sleep 600
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: node .github/scripts/deploy-gate.mjs netlify
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Netlify build hook
+        env:
+          HOOKS: ${{ secrets.NETLIFY_BUILD_HOOKS }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          urls=$(printf '%s\n' "$HOOKS" | awk -v b="$BRANCH" '$1 == b { print $2 }')
+          if [ -z "$urls" ]; then
+            echo "::error::No Netlify build hook configured for $BRANCH in NETLIFY_BUILD_HOOKS"
+            exit 1
+          fi
+          for url in $urls; do
+            curl --fail --silent --show-error -X POST "$url" > /dev/null
+            echo "Triggered Netlify build for $BRANCH"
+          done
