@@ -1,4 +1,7 @@
 [build]
+  # Git pushes do not build: .github/workflows/netlify-deploy.yml batches them
+  # and triggers a build hook. Exit 0 cancels the build.
+  ignore = "test -z \"$INCOMING_HOOK_URL\""
   command = "NETLIFY=1 pnpm build"
   publish = "dist"
 
